@@ -65,6 +65,7 @@ tests/            tests unitarios (notas.test.js), de integración (server.test.
 jest.config.js    configuración de Jest, cobertura e informe JUnit
 Dockerfile        imagen Docker en varias etapas
 .dockerignore     ficheros que no entran en el contexto de build
+infra/            infraestructura de CI como código (Jenkins y SonarQube)
 ```
 
 La escala de calificaciones es la habitual: Suspenso (menos de 5), Aprobado (de 5 a menos de 6), Bien (de 6 a menos de 7), Notable (de 7 a menos de 9) y Sobresaliente (9 o más).
@@ -90,3 +91,49 @@ npm test
 | `coverage/cobertura-coverage.xml` | Cobertura | Jenkins |
 | `reports/junit.xml` | JUnit | Jenkins y GitHub Actions |
 | `coverage/lcov-report/index.html` | HTML | Consulta manual |
+
+## Infraestructura de CI como código
+
+La carpeta `infra/` levanta con un solo comando el entorno de integración continua, sin ningún paso manual:
+
+```
+cd infra
+cp .env.example .env      # rellenar contraseñas, token de DockerHub y DOCKER_GID
+docker compose up -d --build --wait
+```
+
+| Servicio | URL | Qué hace |
+| --- | --- | --- |
+| `jenkins` | http://localhost:8080 | Servidor de CI (usuario y contraseña de `.env`) |
+| `sonarqube` | http://localhost:9000 | Análisis de calidad (usuario `admin`, contraseña de `.env`) |
+| `sonar-db` | — | PostgreSQL de SonarQube |
+| `sonar-init` | — | Configura SonarQube al arrancar y termina |
+
+```
+infra/
+├── docker-compose.yml        servicios, volúmenes persistentes y healthchecks
+├── .env.example              variables necesarias (el .env real no se sube)
+├── jenkins/
+│   ├── Dockerfile            Jenkins LTS + cliente de Docker y buildx
+│   ├── plugins.txt           plugins con versión fijada
+│   └── casc/jenkins.yaml     configuración de Jenkins como código (JCasC)
+└── sonarqube/init.sh         configuración inicial de SonarQube
+```
+
+**Jenkins** arranca ya configurado mediante [Configuration as Code](https://plugins.jenkins.io/configuration-as-code/), sin asistente inicial:
+
+- Usuario administrador y acceso solo para usuarios autenticados.
+- Credenciales `dockerhub` y `sonarqube-token`, que se leen de variables de entorno y de `/run/secrets`; nunca están en el repositorio.
+- Herramientas `node-24` (Node.js 24.23.0) y `sonar-scanner`, que se instalan automáticamente la primera vez que se usan.
+- Servidor SonarQube `sonarqube`.
+- Job multibranch `api-notas` creado con Job DSL: genera un pipeline por cada rama que tenga `Jenkinsfile` y revisa el repositorio cada 5 minutos, porque GitHub no puede enviar webhooks a un Jenkins local.
+- Construye las imágenes con el Docker del host a través del socket montado (*Docker outside of Docker*).
+
+**SonarQube** lo configura el servicio `sonar-init` (`sonarqube/init.sh`) en cada arranque, y se puede repetir sin efectos secundarios:
+
+1. Cambia la contraseña inicial `admin/admin`.
+2. Crea el proyecto `api-notas`.
+3. Crea el webhook a Jenkins que necesita el Quality Gate.
+4. Genera un token de análisis nuevo y lo deja en un volumen compartido, de donde lo lee JCasC al arrancar Jenkins.
+
+Para pararlo: `docker compose down` conserva los datos; `docker compose down -v` los borra.
