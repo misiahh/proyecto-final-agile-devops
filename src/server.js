@@ -1,8 +1,6 @@
 const http = require('http');
 const { media, aprobado, calificacion } = require('./notas');
 
-const PORT = process.env.PORT || 3000;
-
 function responder(res, estado, datos) {
   res.writeHead(estado, { 'Content-Type': 'application/json' });
   res.end(JSON.stringify(datos));
@@ -45,8 +43,5 @@ const server = http.createServer((req, res) => {
   }
 });
 
-if (require.main === module) {
-  server.listen(PORT, () => console.log(`Escuchando en el puerto ${PORT}`));
-}
-
+// El arranque y el apagado del proceso están en src/index.js
 module.exports = server;
