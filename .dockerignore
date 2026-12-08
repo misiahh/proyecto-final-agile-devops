@@ -1,0 +1,24 @@
+# Solo entra en el contexto de build lo que necesita el Dockerfile
+.git
+.github
+.gitignore
+.editorconfig
+.nvmrc
+.dockerignore
+Dockerfile
+docker-compose*.yml
+Jenkinsfile
+infra/
+
+node_modules/
+coverage/
+reports/
+.scannerwork/
+trivy-report.*
+
+*.md
+.env
+.env.*
+*.log
+.vscode/
+.idea/
