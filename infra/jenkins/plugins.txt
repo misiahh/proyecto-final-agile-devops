@@ -1,0 +1,25 @@
+# Plugins de Jenkins con versión fijada para que la imagen sea reproducible.
+# Las dependencias de cada plugin las resuelve jenkins-plugin-cli.
+
+# Configuración como código y creación de jobs
+configuration-as-code:2156.v7733a_d4c8366
+job-dsl:3759.v91c1108cc4dd
+# Pipelines declarativos, Git y multibranch
+workflow-aggregator:608.v67378e9d3db_1
+git:5.11.0
+github-branch-source:1988.v87ea_66346560
+# Visualización de las etapas
+pipeline-stage-view:2.41
+pipeline-graph-view:1053.v9df19e6ceed2
+# Credenciales y herramientas
+credentials-binding:728.v902a_273b_8947
+nodejs:1.6.6
+sonar:2.19.1
+# Informes: tests JUnit, cobertura y HTML (Trivy)
+junit:1458.1460.vd53b_087eeb_2c
+coverage:4.3658.v99c44c55d30c
+htmlpublisher:429
+# Utilidades del pipeline
+timestamper:1.32
+ws-cleanup:0.49
+ansicolor:542.v03d235fee02d
