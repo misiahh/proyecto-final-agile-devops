@@ -12,7 +12,35 @@ Node.js 24.
 npm start
 ```
 
-El servidor escucha en http://localhost:3000. El puerto se puede cambiar con la variable de entorno `PORT`.
+El servidor escucha en http://localhost:3000. El puerto se puede cambiar con la variable de entorno `PORT`. Con `SIGTERM` o `SIGINT` (Ctrl+C) cierra el servidor de forma ordenada y termina con código 0.
+
+## Docker
+
+La imagen se construye con un `Dockerfile` en varias etapas sobre `node:24-alpine`:
+
+| Etapa | Para qué sirve |
+| --- | --- |
+| `base` | Node 24 y los ficheros de dependencias |
+| `test` | Instala todo y ejecuta `npm test` |
+| `deps` | Solo las dependencias de producción |
+| `runtime` | Imagen final: solo `src` y `package.json`, sin npm, yarn ni corepack, con el usuario sin privilegios `node` y un `HEALTHCHECK` |
+
+```
+docker build --target test -t api-notas:test .   # ejecuta los tests dentro de Docker
+docker build -t api-notas .                      # imagen final
+docker run -d --name api-notas -p 3000:3000 api-notas
+docker ps                                        # debe aparecer como (healthy)
+docker stop api-notas                            # se detiene al momento y con código 0
+```
+
+Se pueden añadir a la imagen la versión, el commit y la fecha de build como etiquetas OCI:
+
+```
+docker build -t api-notas \
+  --build-arg VERSION=1.0.0 \
+  --build-arg REVISION=$(git rev-parse --short HEAD) \
+  --build-arg CREATED=$(date -u +%Y-%m-%dT%H:%M:%SZ) .
+```
 
 ## Rutas
 
@@ -31,8 +59,12 @@ Si los datos no son válidos (falta la nota, lista vacía, una nota fuera de 0 a
 ```
 src/notas.js      funciones de cálculo: media, aprobado y calificación
 src/server.js     servidor HTTP que publica las funciones
-tests/            tests unitarios (notas.test.js) y de integración (server.test.js)
+src/index.js      punto de entrada: arranque y apagado ordenado del servidor
+tests/            tests unitarios (notas.test.js), de integración (server.test.js)
+                  y del arranque y apagado (index.test.js)
 jest.config.js    configuración de Jest, cobertura e informe JUnit
+Dockerfile        imagen Docker en varias etapas
+.dockerignore     ficheros que no entran en el contexto de build
 ```
 
 La escala de calificaciones es la habitual: Suspenso (menos de 5), Aprobado (de 5 a menos de 6), Bien (de 6 a menos de 7), Notable (de 7 a menos de 9) y Sobresaliente (9 o más).
@@ -48,6 +80,7 @@ npm test
 
 - `tests/notas.test.js`: tests unitarios de las funciones de cálculo, con los límites de cada tramo de la escala y las entradas no válidas.
 - `tests/server.test.js`: tests de integración que arrancan el servidor en un puerto libre y comprueban todas las rutas (respuestas 200, 400, 404 y 405).
+- `tests/index.test.js`: tests del arranque y del apagado ordenado con `SIGTERM` y `SIGINT`.
 
 `npm test` mide la cobertura y falla si baja del 80 %. Además genera estos informes, que usan los pipelines:
 
