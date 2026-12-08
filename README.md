@@ -31,11 +31,29 @@ Si los datos no son válidos (falta la nota, lista vacía, una nota fuera de 0 a
 ```
 src/notas.js      funciones de cálculo: media, aprobado y calificación
 src/server.js     servidor HTTP que publica las funciones
-tests/            algunos tests de ejemplo
+tests/            tests unitarios (notas.test.js) y de integración (server.test.js)
+jest.config.js    configuración de Jest, cobertura e informe JUnit
 ```
 
 La escala de calificaciones es la habitual: Suspenso (menos de 5), Aprobado (de 5 a menos de 6), Bien (de 6 a menos de 7), Notable (de 7 a menos de 9) y Sobresaliente (9 o más).
 
 ## Tests
 
-En `tests/notas.test.js` hay tres tests de ejemplo escritos para Jest. El proyecto no incluye Jest ni su configuración: forma parte del trabajo.
+Los tests usan [Jest](https://jestjs.io/):
+
+```
+npm install
+npm test
+```
+
+- `tests/notas.test.js`: tests unitarios de las funciones de cálculo, con los límites de cada tramo de la escala y las entradas no válidas.
+- `tests/server.test.js`: tests de integración que arrancan el servidor en un puerto libre y comprueban todas las rutas (respuestas 200, 400, 404 y 405).
+
+`npm test` mide la cobertura y falla si baja del 80 %. Además genera estos informes, que usan los pipelines:
+
+| Fichero | Formato | Lo usa |
+| --- | --- | --- |
+| `coverage/lcov.info` | LCOV | SonarQube |
+| `coverage/cobertura-coverage.xml` | Cobertura | Jenkins |
+| `reports/junit.xml` | JUnit | Jenkins y GitHub Actions |
+| `coverage/lcov-report/index.html` | HTML | Consulta manual |
