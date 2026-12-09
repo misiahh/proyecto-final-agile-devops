@@ -133,7 +133,7 @@ infra/
 
 1. Cambia la contraseña inicial `admin/admin`.
 2. Crea el proyecto `api-notas`.
-3. Crea el webhook a Jenkins que necesita el Quality Gate.
+3. Crea el webhook a Jenkins que necesita el Quality Gate y permite los webhooks solo hacia la IP fija de Jenkins (172.30.10.10): SonarQube bloquea por defecto los envíos a redes privadas como protección contra SSRF.
 4. Genera un token de análisis nuevo y lo deja en un volumen compartido, de donde lo lee JCasC al arrancar Jenkins.
 
 Para pararlo: `docker compose down` conserva los datos; `docker compose down -v` los borra.

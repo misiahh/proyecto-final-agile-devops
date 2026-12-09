@@ -3,7 +3,7 @@
 # antes de arrancar Jenkins, y se puede repetir sin efectos secundarios:
 #   1. Cambia la contraseña inicial de admin (admin/admin) por SONAR_ADMIN_PASSWORD.
 #   2. Crea el proyecto api-notas.
-#   3. Crea el webhook que avisa a Jenkins del resultado del Quality Gate.
+#   3. Permite webhooks solo a la IP de Jenkins y crea el webhook del Quality Gate.
 #   4. Genera un token de análisis nuevo y lo deja en /secrets/SONAR_TOKEN para JCasC.
 set -eu
 
@@ -41,7 +41,13 @@ else
   echo "Proyecto ${PROJECT_KEY} creado"
 fi
 
-# 3. Webhook hacia Jenkins (lo necesita waitForQualityGate)
+# 3. Webhook hacia Jenkins (lo necesita waitForQualityGate).
+# SonarQube bloquea por defecto los webhooks a direcciones privadas (protección SSRF):
+# se permite solo la IP fija de Jenkins, en lugar de desactivar la validación.
+: "${JENKINS_IP:?Falta JENKINS_IP}"
+api POST /api/settings/set --data-urlencode key=sonar.validateWebhooks.allowedAddresses \
+  --data-urlencode "values=${JENKINS_IP}" >/dev/null
+echo "Webhooks permitidos solo hacia ${JENKINS_IP}"
 if api GET /api/webhooks/list | jq -e --arg url "$WEBHOOK_URL" '.webhooks[] | select(.url == $url)' >/dev/null; then
   echo "El webhook a Jenkins ya existe"
 else
