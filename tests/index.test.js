@@ -27,3 +27,18 @@ test.each(['SIGTERM', 'SIGINT'])('arranca, responde y con %s cierra el servidor 
   expect(server.listening).toBe(false);
   expect(process.listenerCount('SIGTERM')).toBe(0);
 });
+
+test('si el puerto está ocupado, la promesa se rechaza y no registra manejadores', async () => {
+  const net = require('net');
+  const ocupante = net.createServer();
+  await new Promise((resolve) => ocupante.listen(0, resolve));
+  const { port } = ocupante.address();
+
+  try {
+    await expect(arrancar(port, jest.fn())).rejects.toThrow('EADDRINUSE');
+    expect(process.listenerCount('SIGTERM')).toBe(0);
+    expect(process.listenerCount('SIGINT')).toBe(0);
+  } finally {
+    await new Promise((resolve) => ocupante.close(resolve));
+  }
+});

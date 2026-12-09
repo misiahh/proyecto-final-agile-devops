@@ -10,7 +10,7 @@ function responder(res, estado, datos) {
 // Cualquier otra cosa (vacío, letras, negativos...) devuelve NaN y la validación la rechaza.
 function leerNumero(texto) {
   const limpio = (texto || '').trim();
-  return /^\d+(\.\d+)?$/.test(limpio) ? Number(limpio) : NaN;
+  return /^\d+(\.\d+)?$/.test(limpio) ? Number(limpio) : Number.NaN;
 }
 
 const server = http.createServer((req, res) => {
