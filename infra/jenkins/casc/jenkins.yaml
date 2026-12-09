@@ -1,0 +1,96 @@
+# Configuración de Jenkins como código (JCasC).
+# Los valores ${...} llegan como variables de entorno desde infra/.env,
+# salvo SONAR_TOKEN, que sonar-init deja en /run/secrets/SONAR_TOKEN.
+
+jenkins:
+  systemMessage: "Jenkins configurado como código (JCasC) para la práctica CESA7000. Los cambios manuales se pierden al reiniciar."
+  numExecutors: 2
+  mode: NORMAL
+  securityRealm:
+    local:
+      allowsSignup: false
+      users:
+        - id: "${JENKINS_ADMIN_USER}"
+          name: "Administrador"
+          password: "${JENKINS_ADMIN_PASSWORD}"
+  authorizationStrategy:
+    loggedInUsersCanDoAnything:
+      allowAnonymousRead: false
+
+unclassified:
+  location:
+    url: "http://localhost:8080/"
+  sonarGlobalConfiguration:
+    buildWrapperEnabled: true
+    installations:
+      - name: "sonarqube"
+        serverUrl: "http://sonarqube:9000"
+        credentialsId: "sonarqube-token"
+
+credentials:
+  system:
+    domainCredentials:
+      - credentials:
+          - usernamePassword:
+              scope: GLOBAL
+              id: "dockerhub"
+              description: "DockerHub: usuario y access token"
+              username: "${DOCKERHUB_USER:-}"
+              password: "${DOCKERHUB_TOKEN:-}"
+          - string:
+              scope: GLOBAL
+              id: "sonarqube-token"
+              description: "SonarQube: token de análisis generado por sonar-init"
+              secret: "${SONAR_TOKEN}"
+
+tool:
+  nodejs:
+    installations:
+      - name: "node-24"
+        properties:
+          - installSource:
+              installers:
+                - nodeJSInstaller:
+                    id: "24.23.0"
+                    npmPackagesRefreshHours: 72
+  sonarRunnerInstallation:
+    installations:
+      - name: "sonar-scanner"
+        properties:
+          - installSource:
+              installers:
+                - sonarRunnerInstaller:
+                    id: "8.5.0.16571"
+
+# Job multibranch: crea un pipeline por cada rama del repositorio que tenga Jenkinsfile.
+# Jenkins corre en local y GitHub no puede llamarle con un webhook, así que revisa
+# el repositorio cada 5 minutos (también se puede lanzar a mano con "Scan Repository Now").
+jobs:
+  - script: >
+      multibranchPipelineJob('api-notas') {
+        displayName('API de notas - CI/CD')
+        description('Pipeline CI/CD de la API de notas (Jenkinsfile del repositorio).')
+        branchSources {
+          branchSource {
+            source {
+              git {
+                id('api-notas')
+                remote('https://github.com/misiahh/proyecto-final-agile-devops.git')
+                traits {
+                  gitBranchDiscovery()
+                }
+              }
+            }
+          }
+        }
+        triggers {
+          periodicFolderTrigger {
+            interval('5m')
+          }
+        }
+        orphanedItemStrategy {
+          discardOldItems {
+            numToKeep(5)
+          }
+        }
+      }

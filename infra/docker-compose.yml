@@ -1,0 +1,103 @@
+# Infraestructura de CI/CD de la práctica como código:
+#   jenkins    -> servidor de CI con plugins, herramientas, credenciales y job definidos en código
+#   sonarqube  -> análisis de calidad (con su base de datos PostgreSQL)
+#   sonar-init -> configura SonarQube y entrega a Jenkins el token de análisis
+#
+# Uso:  cp .env.example .env   (rellenar los valores)
+#       docker compose up -d --build
+name: cicd-notas
+
+services:
+  sonar-db:
+    image: postgres:17.12-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: sonar
+      POSTGRES_PASSWORD: ${SONAR_DB_PASSWORD:?Falta SONAR_DB_PASSWORD en .env}
+      POSTGRES_DB: sonarqube
+    volumes:
+      - sonar-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sonar -d sonarqube"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  sonarqube:
+    image: sonarqube:26.12.0.136340-community
+    restart: unless-stopped
+    depends_on:
+      sonar-db:
+        condition: service_healthy
+    environment:
+      SONAR_JDBC_URL: jdbc:postgresql://sonar-db:5432/sonarqube
+      SONAR_JDBC_USERNAME: sonar
+      SONAR_JDBC_PASSWORD: ${SONAR_DB_PASSWORD}
+    ports:
+      - "9000:9000"
+    volumes:
+      - sonarqube-data:/opt/sonarqube/data
+      - sonarqube-extensions:/opt/sonarqube/extensions
+      - sonarqube-logs:/opt/sonarqube/logs
+    ulimits:
+      nofile:
+        soft: 131072
+        hard: 131072
+      nproc: 8192
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:9000/api/system/status | grep -q '\"status\":\"UP\"'"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 60s
+
+  sonar-init:
+    image: alpine:3.25
+    depends_on:
+      sonarqube:
+        condition: service_healthy
+    environment:
+      SONAR_ADMIN_PASSWORD: ${SONAR_ADMIN_PASSWORD:?Falta SONAR_ADMIN_PASSWORD en .env}
+    volumes:
+      - ./sonarqube/init.sh:/init.sh:ro
+      - jenkins-secrets:/secrets
+    entrypoint: ["sh", "/init.sh"]
+    restart: "no"
+
+  jenkins:
+    build: ./jenkins
+    image: cicd-notas/jenkins:local
+    restart: unless-stopped
+    depends_on:
+      sonar-init:
+        condition: service_completed_successfully
+    # Grupo del socket de Docker del host, para que el usuario jenkins pueda usarlo
+    group_add:
+      - "${DOCKER_GID:?Falta DOCKER_GID en .env}"
+    environment:
+      JENKINS_ADMIN_USER: ${JENKINS_ADMIN_USER:-admin}
+      JENKINS_ADMIN_PASSWORD: ${JENKINS_ADMIN_PASSWORD:?Falta JENKINS_ADMIN_PASSWORD en .env}
+      DOCKERHUB_USER: ${DOCKERHUB_USER:-}
+      DOCKERHUB_TOKEN: ${DOCKERHUB_TOKEN:-}
+    ports:
+      - "8080:8080"
+    volumes:
+      - jenkins-home:/var/jenkins_home
+      - ./jenkins/casc:/usr/share/jenkins/casc:ro
+      - jenkins-secrets:/run/secrets:ro
+      # Docker-outside-of-Docker: Jenkins usa el Docker del host para construir imágenes
+      - /var/run/docker.sock:/var/run/docker.sock
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/login >/dev/null"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 60s
+
+volumes:
+  sonar-db:
+  sonarqube-data:
+  sonarqube-extensions:
+  sonarqube-logs:
+  jenkins-home:
+  jenkins-secrets:
