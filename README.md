@@ -1,5 +1,7 @@
 # API de notas
 
+[![CI/CD](https://github.com/misiahh/proyecto-final-agile-devops/actions/workflows/ci.yml/badge.svg)](https://github.com/misiahh/proyecto-final-agile-devops/actions/workflows/ci.yml)
+
 Aplicación de ejemplo para el trabajo de CESA7000. Es un pequeño servidor HTTP en Node.js, sin dependencias, que hace cálculos sobre notas de 0 a 10.
 
 ## Requisitos
@@ -65,6 +67,7 @@ tests/            tests unitarios (notas.test.js), de integración (server.test.
 jest.config.js    configuración de Jest, cobertura e informe JUnit
 Dockerfile        imagen Docker en varias etapas
 Jenkinsfile       pipeline CI/CD de Jenkins
+.github/workflows/ci.yml  pipeline CI/CD de GitHub Actions
 sonar-project.properties  configuración del análisis de SonarQube
 .dockerignore     ficheros que no entran en el contexto de build
 infra/            infraestructura de CI como código (Jenkins y SonarQube)
@@ -158,3 +161,23 @@ El `Jenkinsfile` define un pipeline declarativo que el job multibranch `api-nota
 Al terminar, borra las imágenes locales y el workspace. Cada ejecución deja en Jenkins los informes de tests, cobertura y Trivy.
 
 Imagen publicada: [`misiahh/api-notas`](https://hub.docker.com/r/misiahh/api-notas).
+
+## Pipeline de GitHub Actions
+
+El workflow `.github/workflows/ci.yml` hace el mismo recorrido que Jenkins en los runners de GitHub. Se ejecuta en cada pull request a `main`, en cada push a `main` y a mano (*Run workflow*).
+
+| Job | Pasos | Si falla |
+| --- | --- | --- |
+| Tests | `npm ci` y `npm test` con Node 24; publica el informe de tests, la tabla de cobertura y los informes como artefacto | Se para |
+| Imagen Docker | Build con Buildx y caché, Trivy (informe, resultado en la pestaña *Security* y umbral), prueba de humo del contenedor y push a DockerHub | Se para si hay vulnerabilidades HIGH o CRITICAL con parche o el contenedor no arranca; el push solo se hace en `main` |
+
+Los dos jobs son comprobaciones obligatorias de la protección de `main`: una PR no se puede fusionar si fallan. Las credenciales de DockerHub están en los secrets `DOCKERHUB_USER` y `DOCKERHUB_TOKEN` del repositorio, y las acciones de terceros están fijadas por commit.
+
+| | Jenkins | GitHub Actions |
+| --- | --- | --- |
+| Dónde corre | Local, en Docker Compose | Runners de GitHub |
+| Cuándo | Revisa el repositorio cada 5 minutos, todas las ramas | Al momento, en PR y push a `main` |
+| SonarQube | Sí, con Quality Gate | No: SonarQube solo existe en local |
+| Trivy | Sí, informe HTML | Sí, informe en el resumen y en *Security* |
+| Prueba de humo | No | Sí |
+| Push a DockerHub | Solo `main` | Solo `main` |
