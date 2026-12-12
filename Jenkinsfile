@@ -29,7 +29,9 @@ pipeline {
       steps {
         checkout scm
         script {
-          env.GIT_SHORT   = sh(script: 'git rev-parse --short HEAD', returnStdout: true).trim()
+          // Con skipDefaultCheckout, 'checkout scm' no exporta GIT_COMMIT: se calcula aquí
+          env.GIT_COMMIT  = sh(script: 'git rev-parse HEAD', returnStdout: true).trim()
+          env.GIT_SHORT   = env.GIT_COMMIT.take(7)
           env.APP_VERSION = sh(script: "node -p \"require('./package.json').version\"", returnStdout: true).trim()
           env.IMAGE_TAG   = "${env.APP_VERSION}-${env.GIT_SHORT}"
           currentBuild.description = "${env.BRANCH_NAME} · ${env.IMAGE_TAG}"
