@@ -64,6 +64,8 @@ tests/            tests unitarios (notas.test.js), de integración (server.test.
                   y del arranque y apagado (index.test.js)
 jest.config.js    configuración de Jest, cobertura e informe JUnit
 Dockerfile        imagen Docker en varias etapas
+Jenkinsfile       pipeline CI/CD de Jenkins
+sonar-project.properties  configuración del análisis de SonarQube
 .dockerignore     ficheros que no entran en el contexto de build
 infra/            infraestructura de CI como código (Jenkins y SonarQube)
 ```
@@ -133,7 +135,26 @@ infra/
 
 1. Cambia la contraseña inicial `admin/admin`.
 2. Crea el proyecto `api-notas`.
-3. Crea el webhook a Jenkins que necesita el Quality Gate.
+3. Crea el webhook a Jenkins que necesita el Quality Gate y permite los webhooks solo hacia la IP fija de Jenkins (172.30.10.10): SonarQube bloquea por defecto los envíos a redes privadas como protección contra SSRF.
 4. Genera un token de análisis nuevo y lo deja en un volumen compartido, de donde lo lee JCasC al arrancar Jenkins.
 
 Para pararlo: `docker compose down` conserva los datos; `docker compose down -v` los borra.
+
+## Pipeline de Jenkins
+
+El `Jenkinsfile` define un pipeline declarativo que el job multibranch `api-notas` ejecuta en cada rama:
+
+| Etapa | Qué hace | Si falla |
+| --- | --- | --- |
+| Checkout | Clona la rama y calcula la etiqueta de la imagen (`<versión>-<commit>`) | — |
+| Instalar dependencias | `npm ci` con Node 24 (herramienta `node-24`) | Se para |
+| Tests | `npm test`; publica los resultados JUnit, la cobertura y el informe HTML | Se para (también si la cobertura baja del 80 %) |
+| Análisis SonarQube | `sonar-scanner` con la configuración de `sonar-project.properties` | Se para |
+| Quality Gate | Espera el resultado que SonarQube envía por webhook | Se para si el Quality Gate no se supera |
+| Build imagen Docker | `docker build` con las etiquetas OCI de versión, commit y fecha | Se para |
+| Análisis Trivy | Informe HTML de vulnerabilidades y puerta de seguridad | Se para si hay vulnerabilidades HIGH o CRITICAL con parche |
+| Push a DockerHub | Sube `<versión>-<commit>` y `latest` con la credencial `dockerhub` | Solo en `main` |
+
+Al terminar, borra las imágenes locales y el workspace. Cada ejecución deja en Jenkins los informes de tests, cobertura y Trivy.
+
+Imagen publicada: [`misiahh/api-notas`](https://hub.docker.com/r/misiahh/api-notas).

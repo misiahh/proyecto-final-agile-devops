@@ -58,6 +58,7 @@ services:
         condition: service_healthy
     environment:
       SONAR_ADMIN_PASSWORD: ${SONAR_ADMIN_PASSWORD:?Falta SONAR_ADMIN_PASSWORD en .env}
+      JENKINS_IP: &jenkins_ip 172.30.10.10
     volumes:
       - ./sonarqube/init.sh:/init.sh:ro
       - jenkins-secrets:/secrets
@@ -81,6 +82,11 @@ services:
       DOCKERHUB_TOKEN: ${DOCKERHUB_TOKEN:-}
     ports:
       - "8080:8080"
+    # IP fija: SonarQube solo permite webhooks a direcciones privadas que estén
+    # en su lista de permitidas, y esa lista no admite nombres de host
+    networks:
+      default:
+        ipv4_address: *jenkins_ip
     volumes:
       - jenkins-home:/var/jenkins_home
       - ./jenkins/casc:/usr/share/jenkins/casc:ro
@@ -93,6 +99,12 @@ services:
       timeout: 5s
       retries: 20
       start_period: 60s
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.30.10.0/24
 
 volumes:
   sonar-db:
