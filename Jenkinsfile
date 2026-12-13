@@ -131,15 +131,17 @@ pipeline {
       when {
         branch 'main'
       }
+      // GitHub Actions publica <versión>-<commit> y latest; Jenkins publica la misma
+      // imagen con el sufijo -jenkins para que cada etiqueta diga de qué pipeline sale
+      // y un pipeline no sobrescriba lo que ha publicado el otro.
       steps {
         withCredentials([usernamePassword(credentialsId: 'dockerhub',
                                           usernameVariable: 'DOCKERHUB_USER',
                                           passwordVariable: 'DOCKERHUB_TOKEN')]) {
           sh '''
             echo "$DOCKERHUB_TOKEN" | docker login -u "$DOCKERHUB_USER" --password-stdin
-            docker tag "$IMAGE_NAME:$IMAGE_TAG" "$IMAGE_NAME:latest"
-            docker push "$IMAGE_NAME:$IMAGE_TAG"
-            docker push "$IMAGE_NAME:latest"
+            docker tag "$IMAGE_NAME:$IMAGE_TAG" "$IMAGE_NAME:$IMAGE_TAG-jenkins"
+            docker push "$IMAGE_NAME:$IMAGE_TAG-jenkins"
           '''
         }
       }
@@ -161,7 +163,7 @@ pipeline {
     cleanup {
       // Borra las imágenes locales y el workspace para no acumular espacio en el host
       sh '''
-        docker rmi "$IMAGE_NAME:$IMAGE_TAG" "$IMAGE_NAME:latest" 2>/dev/null || true
+        docker rmi "$IMAGE_NAME:$IMAGE_TAG" "$IMAGE_NAME:$IMAGE_TAG-jenkins" 2>/dev/null || true
         docker image prune -f --filter "label=org.opencontainers.image.title=api-notas" || true
       '''
       cleanWs()
