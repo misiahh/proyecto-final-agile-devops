@@ -141,7 +141,7 @@ infra/
 1. Cambia la contraseña inicial `admin/admin`.
 2. Crea el proyecto `api-notas`.
 3. Crea el webhook a Jenkins que necesita el Quality Gate y permite los webhooks solo hacia la IP fija de Jenkins (172.30.10.10): SonarQube bloquea por defecto los envíos a redes privadas como protección contra SSRF.
-4. Genera un token de análisis nuevo y lo deja en un volumen compartido, de donde lo lee JCasC al arrancar Jenkins.
+4. Deja un token de análisis válido en un volumen compartido, de donde lo leen Jenkins (al arrancar, con JCasC) y el runner de GitHub Actions (en cada job). Solo genera uno nuevo si el que hay ya no es válido; así repetir `sonar-init` no deja a Jenkins con un token revocado.
 
 **Runner de GitHub Actions** (`github-runner`): imagen oficial del runner con el mismo `sonar-scanner` que Jenkins. Está dentro de la red de Compose, así que llega a `http://sonarqube:9000`, y lee el token de análisis del mismo volumen que Jenkins. Al usuario del runner se le quitan `sudo` y el acceso a Docker. Hay que registrarlo una sola vez con un token de registro, que caduca en una hora:
 

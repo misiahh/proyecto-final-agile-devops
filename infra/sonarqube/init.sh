@@ -4,7 +4,7 @@
 #   1. Cambia la contraseña inicial de admin (admin/admin) por SONAR_ADMIN_PASSWORD.
 #   2. Crea el proyecto api-notas.
 #   3. Permite webhooks solo a la IP de Jenkins y crea el webhook del Quality Gate.
-#   4. Genera un token de análisis nuevo y lo deja en /secrets/SONAR_TOKEN para JCasC.
+#   4. Deja un token de análisis válido en /secrets/SONAR_TOKEN para Jenkins y el runner.
 set -eu
 
 SONAR_URL="${SONAR_URL:-http://sonarqube:9000}"
@@ -55,9 +55,20 @@ else
   echo "Webhook a Jenkins creado"
 fi
 
-# 4. Token de análisis: se regenera en cada arranque para no guardar uno antiguo
-api POST /api/user_tokens/revoke --data-urlencode name=jenkins >/dev/null 2>&1 || true
-api POST /api/user_tokens/generate --data-urlencode name=jenkins --data-urlencode type=GLOBAL_ANALYSIS_TOKEN \
-  | jq -r .token > /secrets/SONAR_TOKEN
-chmod 0444 /secrets/SONAR_TOKEN
-echo "Token de análisis generado para Jenkins"
+# 4. Token de análisis. Jenkins lo carga al arrancar y el runner de GitHub Actions
+# lo lee en cada job. Si el que hay sigue siendo válido se conserva: regenerarlo
+# en cada arranque dejaba a Jenkins con un token revocado cuando sonar-init se
+# volvía a ejecutar sin reiniciar Jenkins (por ejemplo, al arrancar el runner).
+token_valido() {
+  [ -s /secrets/SONAR_TOKEN ] &&
+    curl -fsS -u "$(cat /secrets/SONAR_TOKEN):" "${SONAR_URL}/api/authentication/validate" | grep -q '"valid":true'
+}
+if token_valido; then
+  echo "El token de análisis sigue siendo válido: se conserva."
+else
+  echo "Generando un token de análisis nuevo."
+  api POST /api/user_tokens/revoke --data-urlencode name=jenkins >/dev/null 2>&1 || true
+  api POST /api/user_tokens/generate --data-urlencode name=jenkins --data-urlencode type=GLOBAL_ANALYSIS_TOKEN \
+    | jq -r .token > /secrets/SONAR_TOKEN
+  chmod 0444 /secrets/SONAR_TOKEN
+fi
