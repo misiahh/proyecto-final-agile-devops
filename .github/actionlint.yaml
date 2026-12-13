@@ -1,0 +1,4 @@
+# Configuración de actionlint: etiquetas del runner self-hosted (infra/runner)
+self-hosted-runner:
+  labels:
+    - sonarqube

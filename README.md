@@ -1,5 +1,7 @@
 # API de notas
 
+[![CI/CD](https://github.com/misiahh/proyecto-final-agile-devops/actions/workflows/ci.yml/badge.svg)](https://github.com/misiahh/proyecto-final-agile-devops/actions/workflows/ci.yml)
+
 Aplicación de ejemplo para el trabajo de CESA7000. Es un pequeño servidor HTTP en Node.js, sin dependencias, que hace cálculos sobre notas de 0 a 10.
 
 ## Requisitos
@@ -65,6 +67,7 @@ tests/            tests unitarios (notas.test.js), de integración (server.test.
 jest.config.js    configuración de Jest, cobertura e informe JUnit
 Dockerfile        imagen Docker en varias etapas
 Jenkinsfile       pipeline CI/CD de Jenkins
+.github/workflows/ci.yml  pipeline CI/CD de GitHub Actions
 sonar-project.properties  configuración del análisis de SonarQube
 .dockerignore     ficheros que no entran en el contexto de build
 infra/            infraestructura de CI como código (Jenkins y SonarQube)
@@ -110,6 +113,7 @@ docker compose up -d --build --wait
 | `sonarqube` | http://localhost:9000 | Análisis de calidad (usuario `admin`, contraseña de `.env`) |
 | `sonar-db` | — | PostgreSQL de SonarQube |
 | `sonar-init` | — | Configura SonarQube al arrancar y termina |
+| `github-runner` | — | Runner self-hosted de GitHub Actions para el job de SonarQube |
 
 ```
 infra/
@@ -119,7 +123,8 @@ infra/
 │   ├── Dockerfile            Jenkins LTS + cliente de Docker y buildx
 │   ├── plugins.txt           plugins con versión fijada
 │   └── casc/jenkins.yaml     configuración de Jenkins como código (JCasC)
-└── sonarqube/init.sh         configuración inicial de SonarQube
+├── sonarqube/init.sh         configuración inicial de SonarQube
+└── runner/                   runner self-hosted de GitHub Actions (Dockerfile y arranque)
 ```
 
 **Jenkins** arranca ya configurado mediante [Configuration as Code](https://plugins.jenkins.io/configuration-as-code/), sin asistente inicial:
@@ -137,6 +142,15 @@ infra/
 2. Crea el proyecto `api-notas`.
 3. Crea el webhook a Jenkins que necesita el Quality Gate y permite los webhooks solo hacia la IP fija de Jenkins (172.30.10.10): SonarQube bloquea por defecto los envíos a redes privadas como protección contra SSRF.
 4. Genera un token de análisis nuevo y lo deja en un volumen compartido, de donde lo lee JCasC al arrancar Jenkins.
+
+**Runner de GitHub Actions** (`github-runner`): imagen oficial del runner con el mismo `sonar-scanner` que Jenkins. Está dentro de la red de Compose, así que llega a `http://sonarqube:9000`, y lee el token de análisis del mismo volumen que Jenkins. Al usuario del runner se le quitan `sudo` y el acceso a Docker. Hay que registrarlo una sola vez con un token de registro, que caduca en una hora:
+
+```
+RUNNER_TOKEN=$(gh api -X POST repos/misiahh/proyecto-final-agile-devops/actions/runners/registration-token --jq .token) \
+  docker compose up -d github-runner
+```
+
+El registro queda guardado en el volumen `github-runner-state`, así que después basta con `docker compose up -d`. Como el repositorio es público, las PR de personas externas necesitan aprobación antes de ejecutar workflows, y el job de SonarQube nunca se ejecuta para PR desde forks.
 
 Para pararlo: `docker compose down` conserva los datos; `docker compose down -v` los borra.
 
@@ -158,3 +172,25 @@ El `Jenkinsfile` define un pipeline declarativo que el job multibranch `api-nota
 Al terminar, borra las imágenes locales y el workspace. Cada ejecución deja en Jenkins los informes de tests, cobertura y Trivy.
 
 Imagen publicada: [`misiahh/api-notas`](https://hub.docker.com/r/misiahh/api-notas).
+
+## Pipeline de GitHub Actions
+
+El workflow `.github/workflows/ci.yml` hace el mismo recorrido que Jenkins. Se ejecuta en cada pull request a `main`, en cada push a `main` y a mano (*Run workflow*).
+
+| Job | Dónde corre | Pasos | Si falla |
+| --- | --- | --- | --- |
+| Tests | Runner de GitHub | `npm ci` y `npm test` con Node 24; publica el informe de tests, la tabla de cobertura y los informes como artefacto | Se para |
+| SonarQube | Runner self-hosted (`infra/runner`) | Análisis con la cobertura del job anterior y espera al Quality Gate | Se para si el Quality Gate no se supera |
+| Imagen Docker | Runner de GitHub | Build con Buildx y caché, Trivy (informe, resultado en la pestaña *Security* y umbral), prueba de humo del contenedor y push a DockerHub | Se para si hay vulnerabilidades HIGH o CRITICAL con parche o el contenedor no arranca; el push solo se hace en `main` |
+
+Los tres jobs son comprobaciones obligatorias de la protección de `main`. El usuario de DockerHub está en la variable `DOCKERHUB_USER` y el token en el secret `DOCKERHUB_TOKEN`; el token de SonarQube no sale de la máquina local. Las acciones de terceros están fijadas por commit.
+
+| | Jenkins | GitHub Actions |
+| --- | --- | --- |
+| Dónde corre | Local, en Docker Compose | Runners de GitHub, y el runner local para SonarQube |
+| Cuándo | Revisa el repositorio cada 5 minutos, todas las ramas | Al momento, en PR y push a `main` |
+| SonarQube | Sí, Quality Gate por webhook | Sí, Quality Gate esperando la respuesta del scanner |
+| Trivy | Sí, informe HTML | Sí, informe en el resumen y en *Security* |
+| Prueba de humo | No | Sí |
+| Push a DockerHub | Solo `main` | Solo `main` |
+| Si el equipo local está apagado | No hay CI | Los jobs de GitHub corren; el de SonarQube espera al runner |

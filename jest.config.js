@@ -1,5 +1,5 @@
 // Configuración de Jest
-// - Cobertura en lcov (SonarQube), cobertura (Jenkins) y texto (consola).
+// - Cobertura en lcov (SonarQube), cobertura (Jenkins), json-summary (GitHub Actions) y texto (consola).
 // - Resultados en formato JUnit (Jenkins y GitHub Actions) en reports/junit.xml.
 module.exports = {
   testEnvironment: 'node',
@@ -8,7 +8,7 @@ module.exports = {
   testMatch: ['<rootDir>/tests/**/*.test.js'],
   collectCoverageFrom: ['src/**/*.js'],
   coverageDirectory: 'coverage',
-  coverageReporters: ['text', 'text-summary', 'lcov', 'cobertura'],
+  coverageReporters: ['text', 'text-summary', 'lcov', 'cobertura', 'json-summary'],
   coverageThreshold: {
     global: { branches: 80, functions: 80, lines: 80, statements: 80 },
   },
