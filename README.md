@@ -167,7 +167,7 @@ El `Jenkinsfile` define un pipeline declarativo que el job multibranch `api-nota
 | Quality Gate | Espera el resultado que SonarQube envía por webhook | Se para si el Quality Gate no se supera |
 | Build imagen Docker | `docker build` con las etiquetas OCI de versión, commit y fecha | Se para |
 | Análisis Trivy | Informe HTML de vulnerabilidades y puerta de seguridad | Se para si hay vulnerabilidades HIGH o CRITICAL con parche |
-| Push a DockerHub | Sube `<versión>-<commit>` y `latest` con la credencial `dockerhub` | Solo en `main` |
+| Push a DockerHub | Sube `<versión>-<commit>-jenkins` con la credencial `dockerhub` | Solo en `main` |
 
 Al terminar, borra las imágenes locales y el workspace. Cada ejecución deja en Jenkins los informes de tests, cobertura y Trivy.
 
@@ -192,5 +192,5 @@ Los tres jobs son comprobaciones obligatorias de la protección de `main`. El us
 | SonarQube | Sí, Quality Gate por webhook | Sí, Quality Gate esperando la respuesta del scanner |
 | Trivy | Sí, informe HTML | Sí, informe en el resumen y en *Security* |
 | Prueba de humo | No | Sí |
-| Push a DockerHub | Solo `main` | Solo `main` |
+| Push a DockerHub (solo `main`) | `<versión>-<commit>-jenkins` | `<versión>-<commit>` y `latest` |
 | Si el equipo local está apagado | No hay CI | Los jobs de GitHub corren; el de SonarQube espera al runner |
