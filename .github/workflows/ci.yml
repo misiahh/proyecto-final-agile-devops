@@ -182,14 +182,14 @@ jobs:
             sleep 2
           done
           docker inspect -f 'Estado: {{.State.Health.Status}}' api-notas
-          curl -fsS "http://localhost:3000/media?notas=6,8,10"
+          curl -fsS "http://localhost:3000/media?notas=6,8,10"; echo
           docker stop api-notas
 
       - name: Login en DockerHub
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
-          username: ${{ secrets.DOCKERHUB_USER }}
+          username: ${{ vars.DOCKERHUB_USER }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
       # Se publica exactamente la imagen que se ha analizado y probado.

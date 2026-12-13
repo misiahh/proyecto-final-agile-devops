@@ -183,7 +183,7 @@ El workflow `.github/workflows/ci.yml` hace el mismo recorrido que Jenkins. Se e
 | SonarQube | Runner self-hosted (`infra/runner`) | Análisis con la cobertura del job anterior y espera al Quality Gate | Se para si el Quality Gate no se supera |
 | Imagen Docker | Runner de GitHub | Build con Buildx y caché, Trivy (informe, resultado en la pestaña *Security* y umbral), prueba de humo del contenedor y push a DockerHub | Se para si hay vulnerabilidades HIGH o CRITICAL con parche o el contenedor no arranca; el push solo se hace en `main` |
 
-Los tres jobs son comprobaciones obligatorias de la protección de `main`. Las credenciales de DockerHub están en los secrets `DOCKERHUB_USER` y `DOCKERHUB_TOKEN`; el token de SonarQube no sale de la máquina local. Las acciones de terceros están fijadas por commit.
+Los tres jobs son comprobaciones obligatorias de la protección de `main`. El usuario de DockerHub está en la variable `DOCKERHUB_USER` y el token en el secret `DOCKERHUB_TOKEN`; el token de SonarQube no sale de la máquina local. Las acciones de terceros están fijadas por commit.
 
 | | Jenkins | GitHub Actions |
 | --- | --- | --- |
