@@ -1,7 +1,9 @@
 # Pipeline CI/CD en GitHub Actions, equivalente al Jenkinsfile:
-#   Tests -> build de la imagen -> Trivy -> prueba de humo -> push a DockerHub (solo main)
-# Diferencia con Jenkins: no hay análisis de SonarQube, porque SonarQube solo
-# existe en local y los runners de GitHub no pueden llegar a él.
+#   Tests -> SonarQube y Quality Gate -> build de la imagen -> Trivy -> prueba de humo
+#   -> push a DockerHub (solo main)
+# El job de SonarQube corre en un runner self-hosted (infra/runner) dentro de la red
+# de Docker Compose, porque SonarQube solo existe en local y los runners de GitHub
+# no pueden llegar a él. El resto corre en runners de GitHub.
 #
 # Las acciones de terceros están fijadas por SHA (el comentario indica la versión):
 # una etiqueta se puede mover, un commit no.
@@ -72,9 +74,43 @@ jobs:
             coverage/
           retention-days: 14
 
+  sonarqube:
+    name: SonarQube
+    needs: tests
+    # El runner está en una máquina local: solo analiza código del propio repositorio,
+    # nunca el de una PR desde un fork
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, sonarqube]
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # historial completo para que SonarQube sepa qué código es nuevo
+
+      - name: Descargar cobertura
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: informes-tests
+
+      # El token es el mismo que usa Jenkins: lo genera sonar-init y el runner lo
+      # lee del volumen de secretos, así que no hace falta guardarlo en GitHub.
+      - name: Análisis y Quality Gate
+        env:
+          SONAR_HOST_URL: http://sonarqube:9000
+        run: |
+          SONAR_TOKEN="$(cat /run/secrets/SONAR_TOKEN)"
+          export SONAR_TOKEN
+          sonar-scanner \
+            -Dsonar.projectVersion="$(jq -r .version package.json)-${GITHUB_SHA::7}" \
+            -Dsonar.qualitygate.wait=true \
+            -Dsonar.qualitygate.timeout=300
+          echo "## SonarQube" >> "$GITHUB_STEP_SUMMARY"
+          echo "Quality Gate superado: http://localhost:9000/dashboard?id=api-notas" >> "$GITHUB_STEP_SUMMARY"
+
   imagen:
     name: Imagen Docker
-    needs: tests
+    needs: [tests, sonarqube]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:

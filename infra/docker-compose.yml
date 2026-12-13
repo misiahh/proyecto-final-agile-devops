@@ -100,6 +100,25 @@ services:
       retries: 20
       start_period: 60s
 
+  # Runner self-hosted de GitHub Actions: ejecuta el job de SonarQube del workflow
+  github-runner:
+    build: ./runner
+    image: cicd-notas/github-runner:local
+    restart: unless-stopped
+    depends_on:
+      sonar-init:
+        condition: service_completed_successfully
+    environment:
+      RUNNER_REPO_URL: https://github.com/misiahh/proyecto-final-agile-devops
+      RUNNER_NAME: wsl-sonarqube
+      RUNNER_LABELS: sonarqube
+      # Solo hace falta la primera vez; caduca en una hora (ver README)
+      RUNNER_TOKEN: ${RUNNER_TOKEN:-}
+    volumes:
+      - github-runner-state:/runner-state
+      # Mismo token de análisis que usa Jenkins, generado por sonar-init
+      - jenkins-secrets:/run/secrets:ro
+
 networks:
   default:
     ipam:
@@ -113,3 +132,4 @@ volumes:
   sonarqube-logs:
   jenkins-home:
   jenkins-secrets:
+  github-runner-state:
